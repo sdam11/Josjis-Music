@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Josjis Music — Personal Music Playlist</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tone.js untuk Demo Audio Synthesizer Bawaan -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        crimson: {
+                            400: '#fb7185',
+                            500: '#f43f5e',
+                            600: '#e11d48',
+                            900: '#881337',
+                        },
+                        ember: {
+                            500: '#f97316',
+                            600: '#ea580c',
+                        }
+                    },
+                    animation: {
+                        'spin-slow': 'spin 18s linear infinite',
+                        'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #09090b;
+            color: #fafafa;
+            overflow-x: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(20, 20, 24, 0.65);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            background: rgba(255, 255, 255, 0.07);
+            border-color: rgba(244, 63, 94, 0.3);
+        }
+
+        .glass-card.active-track {
+            background: linear-gradient(90deg, rgba(244, 63, 94, 0.16) 0%, rgba(249, 115, 22, 0.06) 100%);
+            border-color: rgba(244, 63, 94, 0.45);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #f43f5e;
+            margin-top: -4.5px;
+            box-shadow: 0 0 12px rgba(244, 63, 94, 0.8);
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"]:hover::-webkit-slider-thumb {
+            transform: scale(1.25);
+        }
+
+        .spin-paused {
+            animation-play-state: paused !important;
+        }
+
+        @keyframes eq-bounce {
+            0%, 100% { height: 4px; }
+            50% { height: 16px; }
+        }
+        .eq-bar {
+            width: 3px;
+            border-radius: 99px;
+            background: linear-gradient(to top, #f43f5e, #f97316);
+            animation: eq-bounce 0.8s ease-in-out infinite;
+        }
+        .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+        .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+        .eq-bar:nth-child(4) { animation-delay: 0.1s; }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 99px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(244, 63, 94, 0.6);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-rose-500 selection:text-white relative">
+
+    <!-- Dynamic Ambient Background Glow -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden -z-10">
+        <div id="ambient-glow-1" class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-rose-600/25 blur-[130px] transition-all duration-1000 animate-pulse-slow"></div>
+        <div id="ambient-glow-2" class="absolute top-1/2 -right-32 w-[28rem] h-[28rem] rounded-full bg-orange-600/20 blur-[140px] transition-all duration-1000"></div>
+        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#09090b_92%)]"></div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 flex items-center justify-center shadow-lg shadow-rose-500/30">
+                <i data-lucide="disc-3" class="w-5 h-5 text-white animate-spin-slow"></i>
+            </div>
+            <div>
+                <h1 id="playlist-header-title" class="font-display font-bold text-lg sm:text-xl tracking-tight text-white">Josjis Music</h1>
+                <p class="text-xs text-zinc-400">Personal Aesthetic Playlist</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+            <button onclick="openExportModal()" class="px-3.5 py-2 rounded-xl glass-card text-xs sm:text-sm font-medium text-zinc-300 hover:text-white flex items-center gap-2" title="Salin kode untuk deploy ke Vercel/GitHub">
+                <i data-lucide="code-2" class="w-4 h-4 text-orange-400"></i>
+                <span class="hidden sm:inline">Export Kode</span>
+            </button>
+            <button onclick="openManagerModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-rose-600/25 transition flex items-center gap-2">
+                <i data-lucide="list-plus" class="w-4 h-4"></i>
+                <span>Kelola Lagu</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Player & Playlist Grid -->
+    <main class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Left Column: Now Playing Card -->
+        <section class="lg:col-span-5 glass-panel rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center relative overflow-hidden">
+            <!-- Top Badge -->
+            <div class="w-full flex items-center justify-between mb-6">
+                <span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-medium uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                    <span id="status-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+                    <span id="status-text">Ready to Play</span>
+                </span>
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-toggle-yt-video" onclick="toggleYouTubePreview()" class="hidden px-2.5 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/30 text-[11px] font-medium text-red-300 transition flex items-center gap-1" title="Tampilkan/Sembunyikan Mini Video YouTube">
+                        <i data-lucide="tv" class="w-3.5 h-3.5"></i>
+                        <span id="yt-preview-label">Video</span>
+                    </button>
+                    <button onclick="editCurrentTrack()" class="p-2 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white transition" title="Edit lagu ini">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Rotating Vinyl / Album Art -->
+            <div class="relative w-52 h-52 sm:w-64 sm:h-64 mb-7 group">
+                <div id="cover-halo" class="absolute -inset-2 rounded-full bg-gradient-to-tr from-rose-600 via-orange-500 to-rose-400 opacity-30 blur-xl group-hover:opacity-50 transition duration-500"></div>
+                
+                <div id="vinyl-disc" class="relative w-full h-full rounded-full p-2 bg-zinc-950/90 border border-white/15 shadow-2xl animate-spin-slow spin-paused">
+                    <img id="current-cover" 
+                         src="https://img.youtube.com/vi/c24aL34D2G0/hqdefault.jpg" 
+                         onerror="this.src='https://placehold.co/600x600/18181b/f43f5e?text=Music'"
+                         alt="Album Cover" 
+                         class="w-full h-full object-cover rounded-full">
+                    <div class="absolute inset-0 m-auto w-12 h-12 rounded-full bg-zinc-950 border-4 border-zinc-800/90 shadow-inner flex items-center justify-center">
+                        <div class="w-3 h-3 rounded-full bg-rose-500/80"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- YouTube IFrame Container -->
+            <div id="yt-player-wrapper" class="fixed bottom-4 left-4 z-40 w-[220px] h-[124px] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-black transition-all duration-300 opacity-0 pointer-events-none scale-90">
+                <div id="yt-player-mount" class="w-full h-full"></div>
+            </div>
+
+            <!-- Spotify Embed Player Container -->
+            <div id="spotify-player-wrapper" class="hidden w-full mb-5 rounded-2xl overflow-hidden border border-emerald-500/25 bg-zinc-950/80 shadow-xl relative">
+                <iframe id="spotify-embed-iframe" src="" width="100%" height="152" frameborder="0" allowtransparency="true" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+                <!-- Overlay penyembunyi tombol play bawaan Spotify agar pemutaran tetap dikendalikan tombol bawah -->
+                <div onclick="togglePlay()" class="absolute bottom-3 right-3 z-10 w-12 h-12 rounded-full bg-zinc-950/95 border border-emerald-500/30 flex items-center justify-center cursor-pointer shadow-lg" title="Gunakan tombol Play utama di bawah">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                </div>
+            </div>
+
+            <!-- Track Info -->
+            <div class="w-full mb-6">
+                <h2 id="current-title" class="font-display font-bold text-xl sm:text-2xl text-white truncate px-2">Secukupnya</h2>
+                <p id="current-artist" class="text-sm sm:text-base text-zinc-400 mt-1 truncate">Hindia</p>
+                <span id="current-source-badge" class="inline-block mt-2 px-2.5 py-0.5 rounded-md bg-red-500/15 border border-red-500/30 text-[11px] font-medium text-red-400">YouTube Audio</span>
+            </div>
+
+            <!-- Interactive Progress Bar -->
+            <div class="w-full mb-6">
+                <div class="relative flex items-center">
+                    <input id="progress-bar" type="range" min="0" max="100" value="0" step="0.1" class="w-full z-10">
+                </div>
+                <div class="flex justify-between text-xs font-mono text-zinc-400 mt-2">
+                    <span id="current-time">0:00</span>
+                    <span id="total-duration">0:00</span>
+                </div>
+            </div>
+
+            <!-- Playback Controls -->
+            <div class="w-full flex items-center justify-between max-w-xs mx-auto mb-6">
+                <button id="btn-shuffle" onclick="toggleShuffle()" class="p-2.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/5 transition" title="Acak (Shuffle)">
+                    <i data-lucide="shuffle" class="w-4 h-4"></i>
+                </button>
+
+                <button onclick="prevTrack()" class="p-3 rounded-2xl text-zinc-200 hover:text-white hover:bg-white/10 transition active:scale-95" title="Sebelumnya">
+                    <i data-lucide="skip-back" class="w-5 h-5 fill-current"></i>
+                </button>
+
+                <button id="btn-play-pause" onclick="togglePlay()" class="w-16 h-16 rounded-full bg-gradient-to-tr from-rose-600 to-orange-500 hover:from-rose-500 hover:to-orange-400 text-white flex items-center justify-center shadow-xl shadow-rose-600/35 transition transform hover:scale-105 active:scale-95" title="Putar / Jeda">
+                    <span id="play-icon-wrap" class="flex items-center justify-center">
+                        <i data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>
+                    </span>
+                </button>
+
+                <button onclick="nextTrack()" class="p-3 rounded-2xl text-zinc-200 hover:text-white hover:bg-white/10 transition active:scale-95" title="Berikutnya">
+                    <i data-lucide="skip-forward" class="w-5 h-5 fill-current"></i>
+                </button>
+
+                <button id="btn-repeat" onclick="toggleRepeat()" class="p-2.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/5 transition relative" title="Ulangi (Repeat)">
+                    <i id="repeat-icon" data-lucide="repeat" class="w-4 h-4"></i>
+                    <span id="repeat-one-badge" class="hidden absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-rose-500 text-[9px] font-bold text-white flex items-center justify-center">1</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Right Column: Tracklist / Queue -->
+        <section class="lg:col-span-7 glass-panel rounded-3xl p-5 sm:p-7 flex flex-col max-h-[680px]">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-white/10">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                        Daftar Lagu
+                        <span id="track-count-badge" class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-xs font-semibold">0</span>
+                    </h3>
+                    <p class="text-xs text-zinc-400 mt-0.5">Klik lagu untuk memutar, atau tambah lagu dari YouTube, Spotify & MP3</p>
+                </div>
+
+                <!-- Quick Search & Add -->
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <div class="relative flex-1 sm:w-48">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input id="search-input" type="text" placeholder="Cari lagu..." oninput="renderPlaylist()" class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500">
+                    </div>
+                    <button onclick="openAddTrackModal()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-600 text-white text-xs font-medium transition flex items-center gap-1.5 shrink-0">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Tambah</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scrollable Song List -->
+            <div id="playlist-container" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                <!-- Tracks injected via JavaScript -->
+            </div>
+
+            <!-- Helpful Footer Tip -->
+            <div class="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <span>💡 Perubahan tersimpan otomatis di browser ini.</span>
+                <button onclick="resetDefaultPlaylist()" class="text-rose-400 hover:text-rose-300 underline">Reset ke Bawaan</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Subtle Aesthetic Watermark -->
+    <footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 pb-4 pt-2 text-center select-none pointer-events-none">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] text-[11px] font-medium tracking-widest uppercase text-zinc-500">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-500/70"></span>
+            by sdamksn
+        </span>
+    </footer>
+
+    <!-- MODAL 1: Add / Edit Track Modal -->
+    <div id="track-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-md rounded-3xl p-6 border border-white/15 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between mb-5">
+                <h3 id="form-modal-title" class="font-display font-bold text-lg text-white">Tambah Lagu Baru</h3>
+                <button onclick="closeTrackFormModal()" class="p-1.5 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="track-form" onsubmit="saveTrackForm(event)" class="space-y-4">
+                <input type="hidden" id="edit-track-id">
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Judul Lagu *</label>
+                    <input id="input-title" type="text" required placeholder="Contoh: Starboy" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Nama Artis *</label>
+                    <input id="input-artist" type="text" required placeholder="Contoh: The Weeknd" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">URL Cover Album (Opsional)</label>
+                    <input id="input-cover" type="url" placeholder="https://... (kosongkan untuk cover default)" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                </div>
+
+                <!-- Audio Source Tabs -->
+                <div>
+                    <label class="block text-xs font-medium text-zinc-300 mb-1.5">Sumber Audio (YouTube, Spotify, Link MP3, atau File Lokal) *</label>
+                    <div class="grid grid-cols-4 gap-1.5 mb-2.5">
+                        <button type="button" id="tab-yt" onclick="switchAudioSourceTab('yt')" class="py-1.5 rounded-lg text-xs font-medium bg-rose-600 text-white transition">YouTube</button>
+                        <button type="button" id="tab-spotify" onclick="switchAudioSourceTab('spotify')" class="py-1.5 rounded-lg text-xs font-medium bg-white/5 text-zinc-400 hover:text-white transition">Spotify</button>
+                        <button type="button" id="tab-url" onclick="switchAudioSourceTab('url')" class="py-1.5 rounded-lg text-xs font-medium bg-white/5 text-zinc-400 hover:text-white transition">Link MP3</button>
+                        <button type="button" id="tab-file" onclick="switchAudioSourceTab('file')" class="py-1.5 rounded-lg text-xs font-medium bg-white/5 text-zinc-400 hover:text-white transition">File Lokal</button>
+                    </div>
+
+                    <!-- Tab 1: YouTube URL -->
+                    <div id="source-yt-box" class="space-y-2">
+                        <div class="flex gap-2">
+                            <input id="input-yt-url" type="text" placeholder="https://youtu.be/... atau youtube.com/watch?v=..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                            <button type="button" onclick="autoFetchYouTubeMetadata()" id="btn-fetch-yt" class="px-3 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/30 text-xs font-semibold text-red-300 shrink-0 transition flex items-center gap-1" title="Ambil judul, channel, dan cover otomatis">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                <span>Auto Isi</span>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-zinc-500">Mendukung link <code class="text-rose-400">youtube.com</code>, <code class="text-rose-400">youtu.be</code>, <code class="text-rose-400">music.youtube.com</code>, atau <code class="text-rose-400">shorts</code>.</p>
+                    </div>
+
+                    <!-- Tab 2: Spotify URL -->
+                    <div id="source-spotify-box" class="hidden space-y-2">
+                        <div class="flex gap-2">
+                            <input id="input-spotify-url" type="text" placeholder="https://open.spotify.com/track/..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <button type="button" onclick="autoFetchSpotifyMetadata()" id="btn-fetch-spotify" class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/30 text-xs font-semibold text-emerald-300 shrink-0 transition flex items-center gap-1" title="Ambil judul, artis, & cover resmi Spotify">
+                                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                <span>Auto Isi</span>
+                            </button>
+                        </div>
+                        <p class="text-[11px] text-zinc-500">Tempel link lagu/album/playlist <code class="text-emerald-400">open.spotify.com</code> lalu klik <strong>Auto Isi</strong>.</p>
+                    </div>
+
+                    <!-- Tab 3: Direct MP3 URL -->
+                    <div id="source-url-box" class="hidden">
+                        <input id="input-audio-url" type="text" placeholder="https://archive.org/download/.../lagu.mp3" class="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                        <p class="text-[11px] text-zinc-500 mt-1">Gunakan direct link .mp3 (seperti <code class="text-rose-400">archive.org</code>) atau ketik <code class="text-rose-400">synth:1</code> untuk demo nada.</p>
+                    </div>
+
+                    <!-- Tab 4: Local MP3 File -->
+                    <div id="source-file-box" class="hidden">
+                        <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-white/15 rounded-xl cursor-pointer hover:border-rose-500/60 bg-zinc-900/50 transition">
+                            <div class="flex flex-col items-center justify-center pt-2 pb-2 text-center px-3">
+                                <i data-lucide="upload-cloud" class="w-6 h-6 text-rose-400 mb-1"></i>
+                                <p id="selected-file-name" class="text-xs text-zinc-300 truncate max-w-[260px]">Klik untuk pilih file MP3 dari HP/PC</p>
+                            </div>
+                            <input id="input-audio-file" type="file" accept="audio/*" class="hidden" onchange="handleLocalFileSelect(event)">
+                        </label>
+                        <p class="text-[11px] text-zinc-500 mt-1">File lokal diputar instan di browser tanpa kuota upload.</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+                    <button type="button" onclick="closeTrackFormModal()" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-zinc-300">Batal</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-500 hover:to-orange-500 text-xs font-semibold text-white shadow-lg shadow-rose-600/25">Simpan Lagu</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Playlist Manager -->
+    <div id="manager-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-2xl rounded-3xl p-6 border border-white/15 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
+                <div>
+                    <h3 class="font-display font-bold text-lg text-white">Kelola Playlist</h3>
+                    <p class="text-xs text-zinc-400">Ubah nama playlist, atur urutan lagu, atau hapus lagu</p>
+                </div>
+                <button onclick="closeManagerModal()" class="p-1.5 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="mb-4 flex gap-2">
+                <input id="input-playlist-name" type="text" placeholder="Nama Playlist..." class="flex-1 px-3.5 py-2 rounded-xl bg-zinc-900/90 border border-white/10 text-sm text-white focus:outline-none focus:border-rose-500">
+                <button onclick="savePlaylistName()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-rose-600 text-xs font-semibold text-white transition">Ubah Nama</button>
+            </div>
+
+            <div id="manager-list" class="flex-1 overflow-y-auto space-y-2 pr-1 mb-4"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
+                <button onclick="closeManagerModal(); openAddTrackModal();" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Tambah Lagu Baru
+                </button>
+                <button onclick="closeManagerModal()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white">Selesai</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Export Code -->
+    <div id="export-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="glass-panel w-full max-w-xl rounded-3xl p-6 border border-white/15 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-display font-bold text-lg text-white">Export Kode Playlist (Permanen)</h3>
+                <button onclick="closeExportModal()" class="p-1.5 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-zinc-400 mb-3 leading-relaxed">
+                Ingin playlist yang baru kamu edit tampil permanen untuk semua pengunjung saat di-hosting di <strong>Vercel</strong> atau <strong>GitHub Pages</strong>? Salin kode array <code class="text-rose-400">DEFAULT_PLAYLIST</code> di bawah ini, lalu timpa bagian <code class="text-rose-400">const DEFAULT_PLAYLIST = [...]</code> di dalam file <code class="text-orange-400">index.html</code>.
+            </p>
+            <textarea id="export-code-area" readonly rows="9" class="w-full p-3.5 rounded-2xl bg-zinc-950 border border-white/10 font-mono text-xs text-emerald-400 focus:outline-none mb-4"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeExportModal()" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-zinc-300">Tutup</button>
+                <button onclick="copyExportCode()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-orange-600 text-xs font-semibold text-white flex items-center gap-1.5">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Kode
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="px-4 py-3 rounded-2xl bg-zinc-900/95 border border-rose-500/40 shadow-2xl flex items-center gap-2.5 text-xs font-medium text-white">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-rose-500"></i>
+            <span id="toast-message">Berhasil disimpan!</span>
+        </div>
+    </div>
+
+    <!-- Hidden HTML5 Audio Element -->
+    <audio id="audio-player" crossorigin="anonymous"></audio>
+
+    <!-- Official YouTube IFrame Player API -->
+    <script src="https://www.youtube.com/iframe_api"></script>
+
+    <script>
+        // =========================================================================
+        // 1. KONFIGURASI PLAYLIST DEFAULT (MENDUKUNG YOUTUBE, SPOTIFY & MP3)
+        // =========================================================================
+        const DEFAULT_PLAYLIST_TITLE = "Josjis Music";
+        const DEFAULT_PLAYLIST = [
+            {
+                id: "track-yt-1",
+                title: "Secukupnya",
+                artist: "Hindia",
+                cover: "https://img.youtube.com/vi/c24aL34D2G0/hqdefault.jpg",
+                src: "https://www.youtube.com/watch?v=c24aL34D2G0"
+            },
+            {
+                id: "track-yt-2",
+                title: "Bertaut",
+                artist: "Nadin Amizah",
+                cover: "https://img.youtube.com/vi/G2o561B_B0g/hqdefault.jpg",
+                src: "https://www.youtube.com/watch?v=G2o561B_B0g"
+            },
+            {
+                id: "track-yt-3",
+                title: "Dan...",
+                artist: "Sheila On 7",
+                cover: "https://img.youtube.com/vi/dGCxgJFjnZw/hqdefault.jpg",
+                src: "https://www.youtube.com/watch?v=dGCxgJFjnZw"
+            },
+            {
+                id: "track-synth-1",
+                title: "Midnight Crimson (Ambient Synth)",
+                artist: "Crimson Wave Studio",
+                cover: "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?auto=format&fit=crop&w=600&q=80",
+                src: "synth:1",
+                durationHint: 45
+            }
+        ];
+
+        const FALLBACK_COVERS = [
+            "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?auto=format&fit=crop&w=600&q=80",
+            "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=600&q=80",
+            "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=600&q=80",
+            "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=80"
+        ];
+
+        // =========================================================================
+        // 2. STATE APLIKASI & HYBRID AUDIO ENGINE
+        // =========================================================================
+        let playlist = [];
+        let playlistTitle = DEFAULT_PLAYLIST_TITLE;
+        let currentIndex = 0;
+        let isPlaying = false;
+        let isShuffle = false;
+        let repeatMode = 'all';
+        let currentAudioTab = 'yt';
+        let tempLocalObjectUrl = null;
+
+        let activeEngine = 'html5'; // 'html5' | 'youtube' | 'spotify' | 'synth'
+
+        let ytPlayer = null;
+        let ytApiReady = false;
+        let pendingYtVideoId = null;
+        let pendingYtAutoPlay = false;
+        let ytProgressInterval = null;
+        let ytVideoVisible = false;
+        let ytPlayIntentTimestamp = 0;
+
+        let synthLoop = null;
+        let synthInstrument = null;
+        let synthElapsed = 0;
+        let synthDuration = 45;
+        let synthTimerInterval = null;
+
+        const audioEl = document.getElementById('audio-player');
+
+        function parseSpotifyUrl(input) {
+            if (!input) return null;
+            const trimmed = input.trim();
+            const match = trimmed.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|album|playlist|episode)\/([a-zA-Z0-9]+)/i);
+            if (match && match[1] && match[2]) {
+                return { type: match[1].toLowerCase(), id: match[2] };
+            }
+            const uriMatch = trimmed.match(/^spotify:(track|album|playlist|episode):([a-zA-Z0-9]+)$/i);
+            if (uriMatch && uriMatch[1] && uriMatch[2]) {
+                return { type: uriMatch[1].toLowerCase(), id: uriMatch[2] };
+            }
+            return null;
+        }
+
+        function extractYouTubeId(input) {
+            if (!input) return null;
+            const trimmed = input.trim();
+            if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+
+            const patterns = [
+                /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/shorts\/|music\.youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})/,
+                /[?&]v=([a-zA-Z0-9_-]{11})/
+            ];
+            for (const regex of patterns) {
+                const match = trimmed.match(regex);
+                if (match && match[1]) return match[1];
+            }
+            return null;
+        }
+
+        function extractArchiveOrgCover(url) {
+            if (!url) return null;
+            const match = url.trim().match(/archive\.org\/(?:download|details)\/([^\/?#]+)/i);
+            if (match && match[1]) {
+                return `https://archive.org/services/img/${match[1]}`;
+            }
+            return null;
+        }
+
+        window.onYouTubeIframeAPIReady = function () {
+            ytApiReady = true;
+            const playerConfig = {
+                height: '124',
+                width: '220',
+                videoId: pendingYtVideoId || 'c24aL34D2G0',
+                playerVars: {
+                    autoplay: 0,
+                    controls: 0,
+                    disablekb: 1,
+                    fs: 0,
+                    modestbranding: 1,
+                    rel: 0,
+                    playsinline: 1
+                },
+                events: {
+                    onReady: (event) => {
+                        try { event.target.setVolume(80); } catch (_) {}
+                        if (pendingYtVideoId) {
+                            const vid = pendingYtVideoId;
+                            const shouldPlay = pendingYtAutoPlay;
+                            pendingYtVideoId = null;
+                            pendingYtAutoPlay = false;
+                            if (shouldPlay) {
+                                event.target.loadVideoById(vid);
+                            } else {
+                                event.target.cueVideoById(vid);
+                            }
+                        }
+                        if (activeEngine === 'youtube') {
+                            pollYouTubeDuration();
+                        }
+                    },
+                    onStateChange: (event) => {
+                        if (activeEngine !== 'youtube') return;
+                        updateYouTubeDurationUI();
+                        if (event.data === YT.PlayerState.CUED) {
+                            pollYouTubeDuration();
+                        } else if (event.data === YT.PlayerState.BUFFERING) {
+                            ytPlayIntentTimestamp = 0;
+                            pollYouTubeDuration();
+                        } else if (event.data === YT.PlayerState.PLAYING) {
+                            ytPlayIntentTimestamp = 0;
+                            updatePlayStateUI(true);
+                            pollYouTubeDuration();
+                            startYouTubeProgressTimer();
+                        } else if (event.data === YT.PlayerState.PAUSED) {
+                            // Abaikan event PAUSED sesaat (< 1.2 detik) yang muncul otomatis saat video baru mulai dimuat
+                            if (Date.now() - ytPlayIntentTimestamp < 1200) {
+                                return;
+                            }
+                            updatePlayStateUI(false);
+                            stopYouTubeProgressTimer();
+                        } else if (event.data === YT.PlayerState.ENDED) {
+                            stopYouTubeProgressTimer();
+                            handleTrackEnded();
+                        }
+                    },
+                    onError: () => {
+                        if (activeEngine === 'youtube') {
+                            showToast("Video YouTube tidak dapat diputar (dibatasi pemilik).");
+                            updatePlayStateUI(false);
+                        }
+                    }
+                }
+            };
+            if (window.location.protocol.startsWith('http')) {
+                playerConfig.playerVars.origin = window.location.origin;
+            }
+            ytPlayer = new YT.Player('yt-player-mount', playerConfig);
+        };
+
+        // =========================================================================
+        // 3. PENYIMPANAN LOKAL & KONTROL PEMUTAR UTAMA
+        // =========================================================================
+        function loadFromStorage() {
+            try {
+                const savedList = localStorage.getItem('crimson_wave_playlist_v1');
+                const savedTitle = localStorage.getItem('crimson_wave_title_v1');
+                playlist = savedList ? JSON.parse(savedList) : [...DEFAULT_PLAYLIST];
+                if (!Array.isArray(playlist) || playlist.length === 0) {
+                    playlist = [...DEFAULT_PLAYLIST];
+                }
+                playlistTitle = savedTitle || DEFAULT_PLAYLIST_TITLE;
+            } catch (_) {
+                playlist = [...DEFAULT_PLAYLIST];
+                playlistTitle = DEFAULT_PLAYLIST_TITLE;
+            }
+            const headerTitle = document.getElementById('playlist-header-title');
+            if (headerTitle) headerTitle.textContent = playlistTitle;
+        }
+
+        function saveToStorage() {
+            try {
+                const serializable = playlist.filter((t) => !(t.src || '').startsWith('blob:'));
+                localStorage.setItem('crimson_wave_playlist_v1', JSON.stringify(serializable));
+                localStorage.setItem('crimson_wave_title_v1', playlistTitle);
+            } catch (_) {}
+        }
+
+        function toggleYouTubePreview() {
+            ytVideoVisible = !ytVideoVisible;
+            const wrapper = document.getElementById('yt-player-wrapper');
+            const label = document.getElementById('yt-preview-label');
+            if (!wrapper) return;
+            if (ytVideoVisible && activeEngine === 'youtube') {
+                wrapper.classList.remove('opacity-0', 'pointer-events-none', 'scale-90');
+                wrapper.classList.add('opacity-100', 'scale-100');
+                if (label) label.textContent = 'Tutup Video';
+            } else {
+                wrapper.classList.add('opacity-0', 'pointer-events-none', 'scale-90');
+                wrapper.classList.remove('opacity-100', 'scale-100');
+                if (label) label.textContent = 'Video';
+            }
+        }
+
+        function updatePlayStateUI(playing) {
+            isPlaying = playing;
+            const vinyl = document.getElementById('vinyl-disc');
+            const statusDot = document.getElementById('status-dot');
+            const statusText = document.getElementById('status-text');
+            const playIconWrap = document.getElementById('play-icon-wrap');
+
+            if (vinyl) vinyl.classList.toggle('spin-paused', !playing);
+            if (statusDot) {
+                statusDot.className = playing
+                    ? 'w-2 h-2 rounded-full bg-emerald-400 animate-ping'
+                    : 'w-2 h-2 rounded-full bg-zinc-500';
+            }
+            if (statusText) {
+                statusText.textContent = playing ? 'Now Playing' : 'Paused';
+            }
+            if (playIconWrap) {
+                playIconWrap.innerHTML = playing
+                    ? '<i data-lucide="pause" class="w-7 h-7 fill-current"></i>'
+                    : '<i data-lucide="play" class="w-7 h-7 fill-current ml-0.5"></i>';
+                if (window.lucide) lucide.createIcons();
+            }
+            renderPlaylist();
+        }
+
+        function loadTrack(index, autoPlay = false, shouldScrollTop = false) {
+            if (!playlist.length) return;
+            currentIndex = ((index % playlist.length) + playlist.length) % playlist.length;
+            const track = playlist[currentIndex];
+
+            if (shouldScrollTop) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
+            stopSynth();
+            stopYouTubeProgressTimer();
+            audioEl.pause();
+            if (ytApiReady && ytPlayer && ytPlayer.pauseVideo) {
+                try { ytPlayer.pauseVideo(); } catch (_) {}
+            }
+
+            document.getElementById('current-title').textContent = track.title || 'Tanpa Judul';
+            document.getElementById('current-artist').textContent = track.artist || 'Artis Tidak Diketahui';
+            document.getElementById('current-cover').src = track.cover || FALLBACK_COVERS[0];
+            document.getElementById('progress-bar').value = 0;
+            document.getElementById('current-time').textContent = '0:00';
+            document.getElementById('total-duration').textContent = track.durationHint ? formatTime(track.durationHint) : '0:00';
+
+            const badge = document.getElementById('current-source-badge');
+            const ytToggleBtn = document.getElementById('btn-toggle-yt-video');
+            const spotifyWrap = document.getElementById('spotify-player-wrapper');
+            const spotifyIframe = document.getElementById('spotify-embed-iframe');
+
+            ytToggleBtn.classList.add('hidden');
+            spotifyWrap.classList.add('hidden');
+            spotifyIframe.src = '';
+
+            const spotifyParsed = parseSpotifyUrl(track.src);
+            const ytId = extractYouTubeId(track.src);
+
+            if (spotifyParsed) {
+                activeEngine = 'spotify';
+                badge.textContent = 'Spotify Player';
+                badge.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-medium text-emerald-400';
+                spotifyWrap.classList.remove('hidden');
+                spotifyIframe.src = `https://open.spotify.com/embed/${spotifyParsed.type}/${spotifyParsed.id}?utm_source=generator&theme=0`;
+                document.getElementById('total-duration').textContent = 'Spotify';
+                updatePlayStateUI(autoPlay);
+            } else if (ytId) {
+                activeEngine = 'youtube';
+                badge.textContent = 'YouTube Audio';
+                badge.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-md bg-red-500/15 border border-red-500/30 text-[11px] font-medium text-red-400';
+                ytToggleBtn.classList.remove('hidden');
+
+                if (ytApiReady && ytPlayer && ytPlayer.loadVideoById) {
+                    if (autoPlay) {
+                        ytPlayIntentTimestamp = Date.now();
+                        ytPlayer.loadVideoById(ytId);
+                        updatePlayStateUI(true);
+                        startYouTubeProgressTimer();
+                    } else {
+                        ytPlayer.cueVideoById(ytId);
+                        updatePlayStateUI(false);
+                    }
+                    pollYouTubeDuration();
+                } else {
+                    pendingYtVideoId = ytId;
+                    pendingYtAutoPlay = autoPlay;
+                    updatePlayStateUI(autoPlay);
+                }
+            } else if (track.src && track.src.startsWith('synth:')) {
+                activeEngine = 'synth';
+                badge.textContent = 'Ambient Synth';
+                badge.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/30 text-[11px] font-medium text-orange-400';
+                synthDuration = track.durationHint || 45;
+                document.getElementById('total-duration').textContent = formatTime(synthDuration);
+                if (autoPlay) startSynth();
+                else updatePlayStateUI(false);
+            } else {
+                activeEngine = 'html5';
+                badge.textContent = 'MP3 Audio';
+                badge.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-[11px] font-medium text-rose-400';
+                audioEl.src = track.src || '';
+                audioEl.load();
+                if (autoPlay) {
+                    audioEl.play().then(() => updatePlayStateUI(true)).catch(() => updatePlayStateUI(false));
+                } else {
+                    updatePlayStateUI(false);
+                }
+            }
+
+            if (ytVideoVisible && activeEngine !== 'youtube') {
+                ytVideoVisible = false;
+                toggleYouTubePreview();
+            }
+            renderPlaylist();
+        }
+
+        function togglePlay() {
+            if (!playlist.length) return;
+            if (isPlaying) {
+                pauseAudio();
+            } else {
+                playAudio();
+            }
+        }
+
+        function playAudio() {
+            if (activeEngine === 'youtube') {
+                const track = playlist[currentIndex];
+                const ytId = extractYouTubeId(track?.src);
+                ytPlayIntentTimestamp = Date.now();
+                if (ytApiReady && ytPlayer && typeof ytPlayer.playVideo === 'function') {
+                    try {
+                        const state = typeof ytPlayer.getPlayerState === 'function' ? ytPlayer.getPlayerState() : -1;
+                        if (state === -1 || state === 5) {
+                            ytPlayer.loadVideoById(ytId);
+                        } else {
+                            ytPlayer.playVideo();
+                        }
+                        updatePlayStateUI(true);
+                        pollYouTubeDuration();
+                        startYouTubeProgressTimer();
+                    } catch (_) {
+                        if (ytId && typeof ytPlayer.loadVideoById === 'function') {
+                            ytPlayer.loadVideoById(ytId);
+                            updatePlayStateUI(true);
+                        }
+                    }
+                } else if (ytId) {
+                    pendingYtVideoId = ytId;
+                    pendingYtAutoPlay = true;
+                    updatePlayStateUI(true);
+                    showToast("Menyiapkan pemutar YouTube...");
+                }
+            } else if (activeEngine === 'spotify') {
+                const track = playlist[currentIndex];
+                const parsed = parseSpotifyUrl(track?.src);
+                const spotifyIframe = document.getElementById('spotify-embed-iframe');
+                if (parsed && spotifyIframe) {
+                    spotifyIframe.src = `https://open.spotify.com/embed/${parsed.type}/${parsed.id}?utm_source=generator&theme=0&autoplay=1`;
+                }
+                updatePlayStateUI(true);
+            } else if (activeEngine === 'synth') {
+                startSynth();
+            } else {
+                audioEl.play().then(() => updatePlayStateUI(true)).catch(() => {
+                    showToast("Gagal memutar audio MP3.");
+                    updatePlayStateUI(false);
+                });
+            }
+        }
+
+        function pauseAudio() {
+            if (activeEngine === 'youtube') {
+                pendingYtAutoPlay = false;
+                if (ytApiReady && ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+                    try { ytPlayer.pauseVideo(); } catch (_) {}
+                }
+                stopYouTubeProgressTimer();
+                updatePlayStateUI(false);
+            } else if (activeEngine === 'spotify') {
+                const track = playlist[currentIndex];
+                const parsed = parseSpotifyUrl(track?.src);
+                const spotifyIframe = document.getElementById('spotify-embed-iframe');
+                if (parsed && spotifyIframe) {
+                    spotifyIframe.src = `https://open.spotify.com/embed/${parsed.type}/${parsed.id}?utm_source=generator&theme=0`;
+                }
+                updatePlayStateUI(false);
+            } else if (activeEngine === 'synth') {
+                stopSynth();
+                updatePlayStateUI(false);
+            } else {
+                audioEl.pause();
+                updatePlayStateUI(false);
+            }
+        }
+
+        function nextTrack() {
+            if (!playlist.length) return;
+            if (isShuffle && playlist.length > 1) {
+                let randomIdx = currentIndex;
+                while (randomIdx === currentIndex) {
+                    randomIdx = Math.floor(Math.random() * playlist.length);
+                }
+                loadTrack(randomIdx, true);
+            } else {
+                loadTrack(currentIndex + 1, true);
+            }
+        }
+
+        function prevTrack() {
+            if (!playlist.length) return;
+            loadTrack(currentIndex - 1, true);
+        }
+
+        function handleTrackEnded() {
+            if (repeatMode === 'one') {
+                loadTrack(currentIndex, true);
+            } else if (repeatMode === 'all' || currentIndex < playlist.length - 1) {
+                nextTrack();
+            } else {
+                updatePlayStateUI(false);
+            }
+        }
+
+        function toggleShuffle() {
+            isShuffle = !isShuffle;
+            const btn = document.getElementById('btn-shuffle');
+            if (btn) {
+                btn.classList.toggle('text-rose-400', isShuffle);
+                btn.classList.toggle('bg-rose-500/15', isShuffle);
+                btn.classList.toggle('text-zinc-400', !isShuffle);
+            }
+            showToast(isShuffle ? "Mode acak aktif." : "Mode acak dimatikan.");
+        }
+
+        function toggleRepeat() {
+            const modes = ['all', 'one', 'off'];
+            repeatMode = modes[(modes.indexOf(repeatMode) + 1) % modes.length];
+            const btn = document.getElementById('btn-repeat');
+            const badge = document.getElementById('repeat-one-badge');
+            if (btn) {
+                btn.classList.toggle('text-rose-400', repeatMode !== 'off');
+                btn.classList.toggle('text-zinc-400', repeatMode === 'off');
+            }
+            if (badge) {
+                badge.classList.toggle('hidden', repeatMode !== 'one');
+            }
+            const label = repeatMode === 'all' ? 'Ulangi semua lagu' : repeatMode === 'one' ? 'Ulangi 1 lagu' : 'Ulangi dimatikan';
+            showToast(label);
+        }
+
+        // =========================================================================
+        // 4. PROGRESS BAR, AUDIO EVENTS & SYNTH ENGINE
+        // =========================================================================
+        function initAudioEvents() {
+            const progressBar = document.getElementById('progress-bar');
+
+            audioEl.addEventListener('loadedmetadata', () => {
+                if (activeEngine === 'html5' && isFinite(audioEl.duration)) {
+                    document.getElementById('total-duration').textContent = formatTime(audioEl.duration);
+                }
+            });
+
+            audioEl.addEventListener('timeupdate', () => {
+                if (activeEngine !== 'html5') return;
+                const cur = audioEl.currentTime || 0;
+                const dur = audioEl.duration || 0;
+                document.getElementById('current-time').textContent = formatTime(cur);
+                if (isFinite(dur) && dur > 0) {
+                    progressBar.value = (cur / dur) * 100;
+                    document.getElementById('total-duration').textContent = formatTime(dur);
+                }
+            });
+
+            audioEl.addEventListener('ended', () => {
+                if (activeEngine === 'html5') handleTrackEnded();
+            });
+
+            progressBar.addEventListener('input', (e) => {
+                const pct = parseFloat(e.target.value) || 0;
+                if (activeEngine === 'html5' && isFinite(audioEl.duration) && audioEl.duration > 0) {
+                    audioEl.currentTime = (pct / 100) * audioEl.duration;
+                } else if (activeEngine === 'youtube' && ytPlayer && ytPlayer.getDuration) {
+                    const dur = ytPlayer.getDuration() || 0;
+                    if (dur > 0) ytPlayer.seekTo((pct / 100) * dur, true);
+                } else if (activeEngine === 'synth') {
+                    synthElapsed = (pct / 100) * synthDuration;
+                    document.getElementById('current-time').textContent = formatTime(synthElapsed);
+                }
+            });
+        }
+
+        async function startSynth() {
+            stopSynth();
+            try {
+                if (window.Tone) {
+                    await Tone.start();
+                    synthInstrument = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.6, decay: 0.4, sustain: 0.5, release: 1.5 }
+                    }).toDestination();
+                    synthInstrument.volume.value = -10;
+                    const chords = [
+                        ['C4', 'E4', 'G4', 'B4'],
+                        ['A3', 'C4', 'E4', 'G4'],
+                        ['F3', 'A3', 'C4', 'E4'],
+                        ['G3', 'B3', 'D4', 'F4']
+                    ];
+                    let step = 0;
+                    synthLoop = setInterval(() => {
+                        if (synthInstrument) {
+                            synthInstrument.triggerAttackRelease(chords[step % chords.length], '2n');
+                            step++;
+                        }
+                    }, 2200);
+                    synthInstrument.triggerAttackRelease(chords[0], '2n');
+                }
+            } catch (_) {}
+
+            updatePlayStateUI(true);
+            synthTimerInterval = setInterval(() => {
+                synthElapsed += 0.3;
+                document.getElementById('current-time').textContent = formatTime(synthElapsed);
+                document.getElementById('progress-bar').value = Math.min(100, (synthElapsed / synthDuration) * 100);
+                if (synthElapsed >= synthDuration) {
+                    synthElapsed = 0;
+                    handleTrackEnded();
+                }
+            }, 300);
+        }
+
+        function stopSynth() {
+            clearInterval(synthLoop);
+            clearInterval(synthTimerInterval);
+            synthLoop = null;
+            synthTimerInterval = null;
+            if (synthInstrument) {
+                try { synthInstrument.dispose(); } catch (_) {}
+                synthInstrument = null;
+            }
+        }
+
+        function startYouTubeProgressTimer() {
+            stopYouTubeProgressTimer();
+            ytProgressInterval = setInterval(() => {
+                if (activeEngine !== 'youtube' || !ytPlayer) return;
+                const cur = typeof ytPlayer.getCurrentTime === 'function' ? (ytPlayer.getCurrentTime() || 0) : 0;
+                const dur = typeof ytPlayer.getDuration === 'function' ? (ytPlayer.getDuration() || 0) : 0;
+                document.getElementById('current-time').textContent = formatTime(cur);
+                if (dur > 0) {
+                    const pct = Math.min(100, (cur / dur) * 100);
+                    document.getElementById('progress-bar').value = pct;
+                    document.getElementById('total-duration').textContent = formatTime(dur);
+                }
+            }, 250);
+        }
+
+        function updateYouTubeDurationUI() {
+            if (!ytPlayer || typeof ytPlayer.getDuration !== 'function') return false;
+            const dur = ytPlayer.getDuration() || 0;
+            if (dur > 0) {
+                document.getElementById('total-duration').textContent = formatTime(dur);
+                return true;
+            }
+            return false;
+        }
+
+        function pollYouTubeDuration() {
+            let attempts = 0;
+            const checkTimer = setInterval(() => {
+                attempts++;
+                if (activeEngine !== 'youtube' || updateYouTubeDurationUI() || attempts >= 40) {
+                    clearInterval(checkTimer);
+                }
+            }, 250);
+        }
+
+        function stopYouTubeProgressTimer() {
+            clearInterval(ytProgressInterval);
+            ytProgressInterval = null;
+        }
+
+        // =========================================================================
+        // 5. RENDER DAFTAR LAGU (PLAYLIST UI)
+        // =========================================================================
+        function renderPlaylist() {
+            const container = document.getElementById('playlist-container');
+            const countBadge = document.getElementById('track-count-badge');
+            const query = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
+            if (!container) return;
+
+            const filtered = playlist
+                .map((track, idx) => ({ track, idx }))
+                .filter(({ track }) =>
+                    (track.title || '').toLowerCase().includes(query) ||
+                    (track.artist || '').toLowerCase().includes(query)
+                );
+
+            if (countBadge) countBadge.textContent = playlist.length;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-xs text-zinc-500">Tidak ada lagu yang cocok dengan pencarian.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(({ track, idx }) => {
+                const isActive = idx === currentIndex;
+                const coverSrc = track.cover || FALLBACK_COVERS[idx % FALLBACK_COVERS.length];
+                let sourceLabel = 'MP3';
+                let sourceColor = 'bg-rose-500/15 border-rose-500/30 text-rose-400';
+
+                if (parseSpotifyUrl(track.src)) {
+                    sourceLabel = 'SPOTIFY';
+                    sourceColor = 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400';
+                } else if (extractYouTubeId(track.src)) {
+                    sourceLabel = 'YOUTUBE';
+                    sourceColor = 'bg-red-500/15 border-red-500/30 text-red-400';
+                } else if ((track.src || '').startsWith('synth:')) {
+                    sourceLabel = 'SYNTH';
+                    sourceColor = 'bg-orange-500/15 border-orange-500/30 text-orange-400';
+                }
+
+                return `
+                    <div onclick="loadTrack(${idx}, true, true)" class="glass-card ${isActive ? 'active-track' : ''} rounded-2xl p-3 flex items-center justify-between gap-3 cursor-pointer">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="relative w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-zinc-900">
+                                <img src="${coverSrc}" onerror="this.src='https://placehold.co/120x120/18181b/f43f5e?text=♪'" alt="${track.title}" class="w-full h-full object-cover">
+                                ${isActive && isPlaying ? `
+                                    <div class="absolute inset-0 bg-black/55 flex items-end justify-center gap-0.5 pb-1.5">
+                                        <span class="eq-bar h-2"></span>
+                                        <span class="eq-bar h-4"></span>
+                                        <span class="eq-bar h-3"></span>
+                                        <span class="eq-bar h-2"></span>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white truncate">${track.title || 'Tanpa Judul'}</p>
+                                <p class="text-xs text-zinc-400 truncate">${track.artist || 'Artis Tidak Diketahui'}</p>
+                            </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-md border text-[10px] font-semibold tracking-wider shrink-0 ${sourceColor}">${sourceLabel}</span>
+                    </div>
+                `;
+            }).join('');
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 6. MODAL, FORM TAMBAH/EDIT LAGU & AUTO ISI
+        // =========================================================================
+        function switchAudioSourceTab(tab) {
+            currentAudioTab = tab;
+            const tabs = ['yt', 'spotify', 'url', 'file'];
+            tabs.forEach((t) => {
+                const btn = document.getElementById(`tab-${t}`);
+                const box = document.getElementById(`source-${t}-box`);
+                if (btn) {
+                    btn.className = t === tab
+                        ? 'py-1.5 rounded-lg text-xs font-medium bg-rose-600 text-white transition'
+                        : 'py-1.5 rounded-lg text-xs font-medium bg-white/5 text-zinc-400 hover:text-white transition';
+                }
+                if (box) {
+                    box.classList.toggle('hidden', t !== tab);
+                }
+            });
+        }
+
+        function openAddTrackModal() {
+            document.getElementById('form-modal-title').textContent = 'Tambah Lagu Baru';
+            document.getElementById('edit-track-id').value = '';
+            document.getElementById('input-title').value = '';
+            document.getElementById('input-artist').value = '';
+            document.getElementById('input-cover').value = '';
+            document.getElementById('input-yt-url').value = '';
+            document.getElementById('input-spotify-url').value = '';
+            document.getElementById('input-audio-url').value = '';
+            document.getElementById('selected-file-name').textContent = 'Klik untuk pilih file MP3 dari HP/PC';
+            switchAudioSourceTab('yt');
+            const modal = document.getElementById('track-form-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeTrackFormModal() {
+            const modal = document.getElementById('track-form-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function editCurrentTrack() {
+            const track = playlist[currentIndex];
+            if (!track) return;
+            document.getElementById('form-modal-title').textContent = 'Edit Lagu';
+            document.getElementById('edit-track-id').value = track.id;
+            document.getElementById('input-title').value = track.title || '';
+            document.getElementById('input-artist').value = track.artist || '';
+            document.getElementById('input-cover').value = track.cover || '';
+
+            if (parseSpotifyUrl(track.src)) {
+                switchAudioSourceTab('spotify');
+                document.getElementById('input-spotify-url').value = track.src;
+            } else if (extractYouTubeId(track.src)) {
+                switchAudioSourceTab('yt');
+                document.getElementById('input-yt-url').value = track.src;
+            } else {
+                switchAudioSourceTab('url');
+                document.getElementById('input-audio-url').value = track.src || '';
+            }
+
+            const modal = document.getElementById('track-form-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        async function autoFetchYouTubeMetadata() {
+            const urlInput = document.getElementById('input-yt-url');
+            const btn = document.getElementById('btn-fetch-yt');
+            const ytId = extractYouTubeId(urlInput?.value || '');
+            if (!ytId) {
+                showToast("Masukkan link YouTube yang valid terlebih dahulu.");
+                return;
+            }
+
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span>Memuat...</span>';
+
+            try {
+                const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${ytId}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.title && !document.getElementById('input-title').value.trim()) {
+                        document.getElementById('input-title').value = data.title;
+                    }
+                    if (data.author_name && !document.getElementById('input-artist').value.trim()) {
+                        document.getElementById('input-artist').value = data.author_name.replace(/\s*-\s*Topic$/i, '');
+                    }
+                }
+                if (!document.getElementById('input-cover').value.trim()) {
+                    document.getElementById('input-cover').value = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+                }
+                showToast("Metadata YouTube berhasil diisi.");
+            } catch (_) {
+                if (!document.getElementById('input-cover').value.trim()) {
+                    document.getElementById('input-cover').value = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+                }
+                showToast("Cover YouTube diisi otomatis.");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                if (window.lucide) lucide.createIcons();
+            }
+        }
+
+        async function autoFetchSpotifyMetadata() {
+            const urlInput = document.getElementById('input-spotify-url');
+            const btn = document.getElementById('btn-fetch-spotify');
+            const rawUrl = (urlInput?.value || '').trim();
+            const parsed = parseSpotifyUrl(rawUrl);
+            if (!parsed) {
+                showToast("Masukkan link open.spotify.com yang valid.");
+                return;
+            }
+
+            const originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span>Memuat...</span>';
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+
+            try {
+                const canonicalUrl = `https://open.spotify.com/${parsed.type}/${parsed.id}`;
+                const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(canonicalUrl)}`, {
+                    signal: controller.signal
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.title && !document.getElementById('input-title').value.trim()) {
+                        document.getElementById('input-title').value = data.title;
+                    }
+                    if (data.thumbnail_url && !document.getElementById('input-cover').value.trim()) {
+                        document.getElementById('input-cover').value = data.thumbnail_url;
+                    }
+                    showToast("Info Spotify berhasil diambil.");
+                } else {
+                    showToast("Tidak dapat mengambil info otomatis, silakan isi manual.");
+                }
+            } catch (_) {
+                showToast("Waktu habis / diblokir, silakan isi judul & artis manual.");
+            } finally {
+                clearTimeout(timer);
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                if (window.lucide) lucide.createIcons();
+            }
+        }
+
+        function handleLocalFileSelect(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            if (tempLocalObjectUrl) URL.revokeObjectURL(tempLocalObjectUrl);
+            tempLocalObjectUrl = URL.createObjectURL(file);
+            document.getElementById('selected-file-name').textContent = file.name;
+            if (!document.getElementById('input-title').value.trim()) {
+                document.getElementById('input-title').value = file.name.replace(/\.[^/.]+$/, '');
+            }
+            if (!document.getElementById('input-artist').value.trim()) {
+                document.getElementById('input-artist').value = 'File Lokal';
+            }
+        }
+
+        function saveTrackForm(event) {
+            event.preventDefault();
+            const editId = document.getElementById('edit-track-id').value;
+            const title = document.getElementById('input-title').value.trim();
+            const artist = document.getElementById('input-artist').value.trim();
+            let cover = document.getElementById('input-cover').value.trim();
+
+            let src = '';
+            if (currentAudioTab === 'yt') {
+                src = document.getElementById('input-yt-url').value.trim();
+                const ytId = extractYouTubeId(src);
+                if (!ytId) {
+                    showToast("URL YouTube tidak valid.");
+                    return;
+                }
+                if (!cover) cover = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+            } else if (currentAudioTab === 'spotify') {
+                src = document.getElementById('input-spotify-url').value.trim();
+                if (!parseSpotifyUrl(src)) {
+                    showToast("URL Spotify tidak valid.");
+                    return;
+                }
+            } else if (currentAudioTab === 'file') {
+                if (!tempLocalObjectUrl) {
+                    showToast("Pilih file audio terlebih dahulu.");
+                    return;
+                }
+                src = tempLocalObjectUrl;
+            } else {
+                src = document.getElementById('input-audio-url').value.trim();
+                if (!src) {
+                    showToast("Masukkan URL audio MP3.");
+                    return;
+                }
+                if (!cover) cover = extractArchiveOrgCover(src) || '';
+            }
+
+            if (!cover) {
+                cover = FALLBACK_COVERS[playlist.length % FALLBACK_COVERS.length];
+            }
+
+            if (editId) {
+                const idx = playlist.findIndex((t) => t.id === editId);
+                if (idx !== -1) {
+                    playlist[idx] = { ...playlist[idx], title, artist, cover, src };
+                    saveToStorage();
+                    renderPlaylist();
+                    if (idx === currentIndex) loadTrack(currentIndex, isPlaying);
+                    closeTrackFormModal();
+                    showToast("Lagu berhasil diperbarui.");
+                    return;
+                }
+            }
+
+            const newTrack = {
+                id: `track-${Date.now()}`,
+                title,
+                artist,
+                cover,
+                src
+            };
+            playlist.push(newTrack);
+            saveToStorage();
+            renderPlaylist();
+            closeTrackFormModal();
+            showToast("Lagu baru ditambahkan ke playlist.");
+        }
+
+        function openManagerModal() {
+            document.getElementById('input-playlist-name').value = playlistTitle;
+            renderManagerList();
+            const modal = document.getElementById('manager-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeManagerModal() {
+            const modal = document.getElementById('manager-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function savePlaylistName() {
+            const val = document.getElementById('input-playlist-name').value.trim();
+            if (!val) return;
+            playlistTitle = val;
+            document.getElementById('playlist-header-title').textContent = playlistTitle;
+            saveToStorage();
+            showToast("Nama playlist diperbarui.");
+        }
+
+        function renderManagerList() {
+            const listEl = document.getElementById('manager-list');
+            if (!listEl) return;
+            listEl.innerHTML = playlist.map((track, i) => `
+                <div class="glass-card rounded-xl p-2.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-white truncate">${i + 1}. ${track.title}</p>
+                        <p class="text-[11px] text-zinc-400 truncate">${track.artist}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="moveTrack(${i}, -1)" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white" title="Naikkan">
+                            <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="moveTrack(${i}, 1)" class="p-1.5 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-white" title="Turunkan">
+                            <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="deleteTrack(${i})" class="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400" title="Hapus">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function moveTrack(index, delta) {
+            const target = index + delta;
+            if (target < 0 || target >= playlist.length) return;
+            const [item] = playlist.splice(index, 1);
+            playlist.splice(target, 0, item);
+            if (currentIndex === index) currentIndex = target;
+            saveToStorage();
+            renderManagerList();
+            renderPlaylist();
+        }
+
+        function deleteTrack(index) {
+            if (playlist.length <= 1) {
+                showToast("Minimal harus ada 1 lagu di playlist.");
+                return;
+            }
+            playlist.splice(index, 1);
+            if (currentIndex >= playlist.length) currentIndex = 0;
+            saveToStorage();
+            renderManagerList();
+            renderPlaylist();
+            loadTrack(currentIndex, false);
+            showToast("Lagu dihapus.");
+        }
+
+        function openExportModal() {
+            const cleanPlaylist = playlist.filter((t) => !(t.src || '').startsWith('blob:'));
+            document.getElementById('export-code-area').value = `const DEFAULT_PLAYLIST = ${JSON.stringify(cleanPlaylist, null, 4)};`;
+            const modal = document.getElementById('export-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeExportModal() {
+            const modal = document.getElementById('export-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function copyExportCode() {
+            const area = document.getElementById('export-code-area');
+            area.select();
+            document.execCommand('copy');
+            showToast("Kode DEFAULT_PLAYLIST berhasil disalin.");
+        }
+
+        function resetDefaultPlaylist() {
+            localStorage.removeItem('crimson_wave_playlist_v1');
+            localStorage.removeItem('crimson_wave_title_v1');
+            playlist = [...DEFAULT_PLAYLIST];
+            playlistTitle = DEFAULT_PLAYLIST_TITLE;
+            document.getElementById('playlist-header-title').textContent = playlistTitle;
+            renderPlaylist();
+            loadTrack(0, false);
+            showToast("Playlist dikembalikan ke bawaan.");
+        }
+
+        function formatTime(sec) {
+            if (!isFinite(sec) || sec < 0) return "0:00";
+            const mins = Math.floor(sec / 60);
+            const secs = Math.floor(sec % 60);
+            return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+
+        let toastTimeout = null;
+        function showToast(message) {
+            const toast = document.getElementById('toast-box');
+            const msgEl = document.getElementById('toast-message');
+            if (!toast || !msgEl) return;
+            msgEl.textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 2800);
+        }
+
+        // Inisialisasi aplikasi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            if (window.lucide) lucide.createIcons();
+            initAudioEvents();
+            loadFromStorage();
+            renderPlaylist();
+            if (playlist.length > 0) {
+                loadTrack(0, false);
+            }
+        });
+    </script>
+    <script src="perbaikan.js"></script>
+</body>
+</html>
